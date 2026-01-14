@@ -1,0 +1,313 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Usuario {
+  id            Int       @id @default(autoincrement())
+  nome          String    @db.VarChar(100)
+  email         String    @unique @db.VarChar(100)
+  senha_hash    String    @db.VarChar(255)
+  cpf           String?   @unique @db.VarChar(14)
+  telefone      String?   @db.VarChar(20)
+  tipo          String    @default("operador") @db.VarChar(20) // admin, gerente, operador, tecnico
+  ativo         Boolean   @default(true)
+  ultimo_acesso DateTime?
+  reset_token   String?   @db.VarChar(255)
+  reset_token_expires DateTime?
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @default(now()) @updatedAt
+
+  sessoes               Sessao[]
+  logs                  LogAtividade[]
+  concessionariasCriadas Concessionaria[] @relation("ConcessionariaCriadoPor")
+  peliculasCriadas      Pelicula[]       @relation("PeliculaCriadoPor")
+  tecnicosCriados       Tecnico[]        @relation("TecnicoCriadoPor")
+  tecnico               Tecnico?         @relation("UsuarioTecnico")
+  pedidosCriados        Pedido[]         @relation("PedidoCriadoPor")
+  pedidosAprovados      Pedido[]         @relation("PedidoAprovadoPor")
+  notasFiscaisEmitidas  NotaFiscal[]     @relation("NotaFiscalEmitidoPor")
+  osCriadas             OrdemServico[]   @relation("OSCriadoPor")
+  movimentacoes         EstoqueMovimentacao[]
+
+  @@map("usuarios")
+}
+
+model Sessao {
+  id         Int      @id @default(autoincrement())
+  usuario_id Int?
+  token      String   @unique @db.VarChar(255)
+  ip_address String?  @db.VarChar(45)
+  user_agent String?
+  expira_em  DateTime
+  created_at DateTime @default(now())
+
+  usuario    Usuario? @relation(fields: [usuario_id], references: [id], onDelete: Cascade)
+
+  @@map("sessoes")
+}
+
+model LogAtividade {
+  id             Int      @id @default(autoincrement())
+  usuario_id     Int?
+  acao           String   @db.VarChar(100)
+  tabela_afetada String?  @db.VarChar(50)
+  registro_id    Int?
+  dados_anteriores Json?
+  dados_novos    Json?
+  ip_address     String?  @db.VarChar(45)
+  created_at     DateTime @default(now())
+
+  usuario        Usuario? @relation(fields: [usuario_id], references: [id])
+
+  @@map("logs_atividades")
+}
+
+model Concessionaria {
+  id                 Int       @id @default(autoincrement())
+  nome               String    @db.VarChar(200)
+  cnpj               String    @unique @db.VarChar(18)
+  endereco           String?
+  cidade             String?   @db.VarChar(100)
+  estado             String?   @db.VarChar(2)
+  cep                String?   @db.VarChar(10)
+  telefone           String?   @db.VarChar(20)
+  email              String?   @db.VarChar(100)
+  contato_responsavel String?  @db.VarChar(100)
+  ativo              Boolean   @default(true)
+  criado_por         Int?
+  created_at         DateTime  @default(now())
+  updated_at         DateTime  @default(now()) @updatedAt
+
+  criador            Usuario?  @relation("ConcessionariaCriadoPor", fields: [criado_por], references: [id])
+  pedidos            Pedido[]
+  notasFiscais       NotaFiscal[]
+  estoque            EstoqueConcessionaria[]
+  ordensServico      OrdemServico[]
+  movimentacoes      EstoqueMovimentacao[]
+
+  @@map("concessionarias")
+}
+
+model Pelicula {
+  id             Int       @id @default(autoincrement())
+  nome           String    @db.VarChar(100)
+  codigo         String    @unique @db.VarChar(50)
+  descricao      String?
+  categoria      String?   @db.VarChar(50)
+  preco_unitario Decimal   @db.Decimal(10, 2)
+  preco_custo    Decimal?  @db.Decimal(10, 2)
+  ativo          Boolean   @default(true)
+  criado_por     Int?
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @default(now()) @updatedAt
+
+  criador        Usuario?  @relation("PeliculaCriadoPor", fields: [criado_por], references: [id])
+  estoqueCentral EstoqueCentral?
+  itensPedido    PedidoItem[]
+  estoqueConcessionaria EstoqueConcessionaria[]
+  itensOS        OrdemServicoItem[]
+  movimentacoes  EstoqueMovimentacao[]
+
+  @@map("peliculas")
+}
+
+model EstoqueCentral {
+  id                 Int       @id @default(autoincrement())
+  pelicula_id        Int?      @unique
+  quantidade         Int       @default(0)
+  quantidade_minima  Int?      @default(10)
+  quantidade_maxima  Int?      @default(100)
+  localizacao        String?   @db.VarChar(100)
+  ultima_atualizacao DateTime? @default(now())
+
+  pelicula           Pelicula? @relation(fields: [pelicula_id], references: [id])
+  movimentacoes      EstoqueMovimentacao[]
+
+  @@map("estoque_central")
+}
+
+model Tecnico {
+  id                  Int       @id @default(autoincrement())
+  usuario_id          Int?      @unique
+  nome                String    @db.VarChar(100)
+  cpf                 String    @unique @db.VarChar(14)
+  telefone            String?   @db.VarChar(20)
+  email               String?   @db.VarChar(100)
+  especialidade       String?   @db.VarChar(100)
+  comissao_percentual Decimal?  @default(10.00) @db.Decimal(5, 2)
+  ativo               Boolean   @default(true)
+  criado_por          Int?
+  created_at          DateTime  @default(now())
+
+  usuario             Usuario?  @relation("UsuarioTecnico", fields: [usuario_id], references: [id])
+  criador             Usuario?  @relation("TecnicoCriadoPor", fields: [criado_por], references: [id])
+  ordensServico       OrdemServico[]
+
+  @@map("tecnicos")
+}
+
+model Pedido {
+  id                  Int       @id @default(autoincrement())
+  concessionaria_id   Int?
+  numero_pedido       String    @unique @db.VarChar(50)
+  data_pedido         DateTime  @db.Date
+  data_entrega_prevista DateTime? @db.Date
+  status              String?   @default("pendente") @db.VarChar(20)
+  valor_total         Decimal?  @db.Decimal(10, 2)
+  observacoes         String?
+  criado_por          Int?
+  aprovado_por        Int?
+  created_at          DateTime  @default(now())
+  updated_at          DateTime  @default(now()) @updatedAt
+
+  concessionaria      Concessionaria? @relation(fields: [concessionaria_id], references: [id])
+  criador             Usuario?        @relation("PedidoCriadoPor", fields: [criado_por], references: [id])
+  aprovador           Usuario?        @relation("PedidoAprovadoPor", fields: [aprovado_por], references: [id])
+  itens               PedidoItem[]
+  notasFiscais        NotaFiscal[]
+  movimentacoes       EstoqueMovimentacao[]
+
+  @@map("pedidos")
+}
+
+model PedidoItem {
+  id                  Int       @id @default(autoincrement())
+  pedido_id           Int?
+  pelicula_id         Int?
+  quantidade          Int
+  preco_unitario      Decimal   @db.Decimal(10, 2)
+  desconto_percentual Decimal?  @default(0) @db.Decimal(5, 2)
+  subtotal            Decimal   @db.Decimal(10, 2)
+  created_at          DateTime  @default(now())
+
+  pedido              Pedido?   @relation(fields: [pedido_id], references: [id], onDelete: Cascade)
+  pelicula            Pelicula? @relation(fields: [pelicula_id], references: [id])
+
+  @@map("pedidos_itens")
+}
+
+model NotaFiscal {
+  id                Int       @id @default(autoincrement())
+  pedido_id         Int?
+  concessionaria_id Int?
+  numero_nf         String    @unique @db.VarChar(50)
+  serie             String?   @db.VarChar(10)
+  data_emissao      DateTime  @db.Date
+  valor_produtos    Decimal   @db.Decimal(10, 2)
+  valor_desconto    Decimal?  @default(0) @db.Decimal(10, 2)
+  valor_total       Decimal   @db.Decimal(10, 2)
+  chave_acesso      String?   @db.VarChar(44)
+  xml_path          String?
+  pdf_path          String?
+  emitido_por       Int?
+  created_at        DateTime  @default(now())
+
+  pedido            Pedido?         @relation(fields: [pedido_id], references: [id])
+  concessionaria    Concessionaria? @relation(fields: [concessionaria_id], references: [id])
+  emitente          Usuario?        @relation("NotaFiscalEmitidoPor", fields: [emitido_por], references: [id])
+  movimentacoes     EstoqueMovimentacao[]
+
+  @@map("notas_fiscais")
+}
+
+model EstoqueConcessionaria {
+  id                 Int       @id @default(autoincrement())
+  concessionaria_id  Int?
+  pelicula_id        Int?
+  quantidade         Int       @default(0)
+  quantidade_minima  Int?      @default(5)
+  ultima_entrada     DateTime? @db.Date
+  ultima_saida       DateTime? @db.Date
+  ultima_atualizacao DateTime? @default(now())
+
+  concessionaria     Concessionaria? @relation(fields: [concessionaria_id], references: [id])
+  pelicula           Pelicula?       @relation(fields: [pelicula_id], references: [id])
+
+  @@unique([concessionaria_id, pelicula_id])
+  @@map("estoque_concessionaria")
+}
+
+model OrdemServico {
+  id                 Int       @id @default(autoincrement())
+  concessionaria_id  Int?
+  tecnico_id         Int?
+  numero_os          String    @unique @db.VarChar(50)
+  data_agendamento   DateTime? @db.Date
+  data_servico       DateTime  @db.Date
+  hora_inicio        DateTime? @db.Time
+  hora_fim           DateTime? @db.Time
+  veiculo_marca      String?   @db.VarChar(50)
+  veiculo_modelo     String?   @db.VarChar(100)
+  veiculo_placa      String?   @db.VarChar(10)
+  veiculo_ano        Int?
+  veiculo_cor        String?   @db.VarChar(30)
+  cliente_nome       String?   @db.VarChar(100)
+  cliente_telefone   String?   @db.VarChar(20)
+  status             String?   @default("agendada") @db.VarChar(20)
+  valor_servico      Decimal?  @db.Decimal(10, 2)
+  observacoes        String?
+  fotos_antes        String[]
+  fotos_depois       String[]
+  criado_por         Int?
+  created_at         DateTime  @default(now())
+  updated_at         DateTime  @default(now()) @updatedAt
+
+  concessionaria     Concessionaria? @relation(fields: [concessionaria_id], references: [id])
+  tecnico            Tecnico?        @relation(fields: [tecnico_id], references: [id])
+  criador            Usuario?        @relation("OSCriadoPor", fields: [criado_por], references: [id])
+  itens              OrdemServicoItem[]
+  movimentacoes      EstoqueMovimentacao[]
+
+  @@map("ordens_servico")
+}
+
+model OrdemServicoItem {
+  id            Int       @id @default(autoincrement())
+  os_id         Int?
+  pelicula_id   Int?
+  quantidade    Int
+  area_aplicada String?   @db.VarChar(100)
+  observacao    String?
+  created_at    DateTime  @default(now())
+
+  ordemServico  OrdemServico? @relation(fields: [os_id], references: [id], onDelete: Cascade)
+  pelicula      Pelicula?     @relation(fields: [pelicula_id], references: [id])
+
+  @@map("ordens_servico_itens")
+}
+
+model EstoqueMovimentacao {
+  id                 Int       @id @default(autoincrement())
+  tipo_estoque       String    @db.VarChar(20) // central, concessionaria
+  estoque_central_id Int?
+  concessionaria_id  Int?
+  pelicula_id        Int?
+  tipo_movimentacao  String    @db.VarChar(20) // entrada, saida, transferencia, ajuste, devolucao
+  quantidade         Int
+  saldo_anterior     Int
+  saldo_atual        Int
+  motivo             String?   @db.VarChar(100)
+  nota_fiscal_id     Int?
+  os_id              Int?
+  pedido_id          Int?
+  lote               String?   @db.VarChar(50)
+  data_validade      DateTime? @db.Date
+  observacao         String?
+  usuario_id         Int?
+  created_at         DateTime  @default(now())
+
+  estoqueCentral     EstoqueCentral? @relation(fields: [estoque_central_id], references: [id])
+  concessionaria     Concessionaria? @relation(fields: [concessionaria_id], references: [id])
+  pelicula           Pelicula?       @relation(fields: [pelicula_id], references: [id])
+  notaFiscal         NotaFiscal?     @relation(fields: [nota_fiscal_id], references: [id])
+  ordemServico       OrdemServico?   @relation(fields: [os_id], references: [id])
+  pedido             Pedido?         @relation(fields: [pedido_id], references: [id])
+  usuario            Usuario?        @relation(fields: [usuario_id], references: [id])
+
+  @@map("estoque_movimentacoes")
+}
